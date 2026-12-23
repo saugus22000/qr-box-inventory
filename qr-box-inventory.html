@@ -62,7 +62,9 @@
     .banner { border:1px solid var(--accent); border-radius:12px; padding:10px 12px; margin-top:12px; background:#0c2233; overflow-wrap:anywhere; }
     .banner.none { border-color:var(--border); background:var(--inset); }
     section.block { border-top:1px solid var(--border); margin-top:20px; padding-top:16px; }
-    video { display:block; width:100%; max-height:60vh; object-fit:cover; border-radius:12px; background:#000; margin-top:10px; }
+    #camView { overflow:hidden; border-radius:12px; background:#000; margin-top:10px; touch-action:pan-y; }
+    video { display:block; width:100%; max-height:60vh; object-fit:cover; }
+    #camZoom { padding:0; border:0; background:none; accent-color:var(--accent); }
     #cloudBar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:-6px 0 12px; font-size:14px; color:var(--muted); }
     #cloudBar.warn { color:var(--warn); }
     #cloudBar button { min-height:44px; padding:8px 14px; font-size:14px; }
@@ -106,7 +108,11 @@
       <button class="secondary" id="liveCamBtn" type="button">Live Camera</button>
     </div>
     <input id="qrFileInput" type="file" accept="image/*" aria-label="Photo of QR" hidden />
-    <video id="video" playsinline muted hidden aria-label="Live camera preview"></video>
+    <div id="camBox" hidden>
+      <div id="camView"><video id="video" playsinline muted aria-label="Live camera preview"></video></div>
+      <label for="camZoom">Zoom <span id="camZoomNow">1.0×</span></label>
+      <input id="camZoom" type="range" min="1" max="4" step="0.1" value="1" />
+    </div>
     <div class="status" id="scanStatus" role="status">Starting…</div>
 
     <label for="itemsTag">Items / Tags (comma-separated, optional)</label>
@@ -789,7 +795,9 @@ function stopCamera() {
   if (cam && cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
   cam = null;
   $('video').srcObject = null;
-  $('video').hidden = true;
+  $('camBox').hidden = true;
+  zoom.lens = null;
+  setZoom(1);
   $('liveCamBtn').textContent = 'Live Camera';
 }
 async function startCamera() {
@@ -802,11 +810,12 @@ async function startCamera() {
     if (cam !== me) { stream.getTracks().forEach((t) => t.stop()); return; }
     me.stream = stream;
     const video = $('video');
-    video.srcObject = stream; video.hidden = false;
+    video.srcObject = stream; $('camBox').hidden = false;
+    startZoom();
     await video.play();
     await needDecoder();
     if (cam !== me) return;
-    say('scanStatus', 'Point the camera at a box label.');
+    say('scanStatus', 'Point the camera at a box label. Pinch the picture to zoom in.');
     const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
     let close = false;
     while (cam === me) {
@@ -814,7 +823,8 @@ async function startCamera() {
         let text = await detectNative(video);
         if (!text && cam === me) {
           // Alternate between the whole view and the middle, so small labels are read too.
-          const f = close ? 0.5 : 1, sw = video.videoWidth * f, sh = video.videoHeight * f, s = Math.min(1, 720 / Math.max(sw, sh));
+          // When the picture is enlarged on screen, read only the part that is showing.
+          const f = (close ? 0.5 : 1) / (zoom.lens ? 1 : zoom.now), sw = video.videoWidth * f, sh = video.videoHeight * f, s = Math.min(1, 720 / Math.max(sw, sh));
           close = !close;
           c.width = Math.round(sw * s); c.height = Math.round(sh * s);
           ctx.drawImage(video, (video.videoWidth - sw) / 2, (video.videoHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height);
@@ -834,6 +844,61 @@ async function startCamera() {
     }[err.name];
     say('scanStatus', why || err.message, 'bad');
   }
+}
+
+/* ---------- Camera zoom ---------- */
+// Pinching the picture, or moving the slider, zooms the camera and not the page. The camera's own
+// zoom is used where the browser offers it; otherwise the middle of the picture is enlarged.
+const zoom = { now: 1, max: 4, lens: null, busy: false }; // lens = { min, max } when the camera itself can zoom
+const zoomTrack = () => (cam && cam.stream ? cam.stream.getVideoTracks()[0] : null);
+function startZoom() {
+  let z = null;
+  try { z = zoomTrack().getCapabilities().zoom; } catch { /* this browser does not say */ }
+  zoom.lens = z && z.min > 0 && z.max > z.min ? z : null;
+  zoom.max = zoom.lens ? Math.min(8, z.max / z.min) : 4;
+  setZoom(1);
+}
+function setZoom(want) {
+  zoom.now = Math.min(zoom.max, Math.max(1, Number(want) || 1));
+  const shown = `${zoom.now.toFixed(1)}×`;
+  $('camZoom').max = zoom.max;
+  $('camZoom').value = zoom.now;
+  $('camZoom').setAttribute('aria-valuetext', shown);
+  $('camZoomNow').textContent = shown;
+  $('video').style.transform = zoom.lens || zoom.now === 1 ? '' : `scale(${zoom.now})`;
+  if (zoom.lens) pushZoom();
+}
+async function pushZoom() {
+  const track = zoomTrack();
+  if (zoom.busy || !track) return;
+  zoom.busy = true;
+  const lens = zoom.lens, sent = zoom.now, target = Math.min(lens.max, lens.min * sent);
+  let worked = false;
+  try {
+    const before = track.getSettings().zoom;
+    await track.applyConstraints({ advanced: [{ zoom: target }] });
+    const got = track.getSettings().zoom;
+    // A camera that accepts the request but stays where it was is treated as unable to zoom.
+    worked = typeof got === 'number' && (Math.abs(got - before) > 0.01 || Math.abs(target - before) < 0.2);
+  } catch { /* the camera refused */ }
+  zoom.busy = false;
+  if (zoomTrack() !== track || zoom.lens !== lens) return; // the camera was stopped meanwhile
+  if (!worked) {
+    track.applyConstraints({ advanced: [{ zoom: lens.min }] }).catch(() => {});
+    zoom.lens = null; zoom.max = 4;
+    setZoom(zoom.now); // enlarge the picture instead
+  } else if (zoom.now !== sent) pushZoom();
+}
+{
+  const view = $('camView');
+  let pinch = null; // { gap, zoom } while two fingers are on the picture
+  const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+  view.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { e.preventDefault(); pinch = { gap: gap(e.touches), zoom: zoom.now }; } }, { passive: false });
+  view.addEventListener('touchmove', (e) => { if (pinch && e.touches.length === 2) { e.preventDefault(); setZoom(pinch.zoom * gap(e.touches) / pinch.gap); } }, { passive: false });
+  for (const type of ['touchend', 'touchcancel']) view.addEventListener(type, (e) => { if (e.touches.length < 2) pinch = null; });
+  for (const type of ['gesturestart', 'gesturechange']) view.addEventListener(type, (e) => e.preventDefault()); // Safari's own pinch events
+  view.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom.now * Math.exp(-e.deltaY / 100)); } }, { passive: false }); // trackpad pinch on a Mac
+  $('camZoom').addEventListener('input', (e) => setZoom(e.target.value));
 }
 $('liveCamBtn').onclick = () => { if (cam) { stopCamera(); say('scanStatus', 'Camera stopped.'); } else startCamera(); };
 
