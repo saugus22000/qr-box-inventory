@@ -1,0 +1,1417 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>QR Box Inventory</title>
+  <meta name="description" content="Scan a box label, see what's inside." />
+  <meta name="theme-color" content="#0b1220" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="robots" content="noindex" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="QR Boxes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <!-- jsQR reads QR codes; qrcode-generator draws them. Pinned versions, verified by hash. -->
+  <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"
+    integrity="sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx"
+    crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"
+    integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k"
+    crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <style>
+    :root { --bg:#0b1220; --card:#131c2e; --inset:#0e1626; --text:#f1f5f9; --muted:#a3b1c6; --accent:#38bdf8; --border:#2b3b57; --warn:#fbbf24; --bad:#fca5a5; --good:#86efac; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    html { -webkit-text-size-adjust:100%; }
+    body { margin:0; font:16px/1.45 -apple-system,system-ui,sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width:720px; margin:0 auto; padding:calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+    h1 { font-size:22px; margin:4px 0 14px; }
+    h2 { font-size:17px; margin:0 0 6px; }
+    p { margin:0 0 8px; }
+    button { min-height:44px; border:1px solid transparent; border-radius:10px; padding:10px 12px; font:inherit; font-weight:600; cursor:pointer; background:var(--accent); color:#04101c; }
+    button.secondary { background:#1e293b; color:var(--text); border-color:var(--border); }
+    button.danger { background:#1e293b; color:var(--bad); border-color:#7f3a3a; }
+    button:disabled { opacity:.55; cursor:default; }
+    :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+    .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:14px; }
+    [role=tab] { position:relative; padding:8px 4px; font-size:14px; line-height:1.2; background:#1e293b; color:var(--muted); border-color:var(--border); }
+    [role=tab][aria-selected=true] { color:var(--text); }
+    [role=tab][aria-selected=true]::after { content:""; position:absolute; inset:auto 12px 4px; border-bottom:3px solid var(--accent); }
+    .panel { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; }
+    label { display:block; font-size:14px; color:var(--muted); margin:14px 0 6px; }
+    .panel > label:first-child { margin-top:0; }
+    input, textarea { width:100%; min-height:44px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); padding:11px; font:inherit; }
+    textarea { min-height:110px; resize:vertical; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+    .card { border:1px solid var(--border); border-radius:12px; padding:12px; margin-top:10px; background:var(--inset); overflow-wrap:anywhere; }
+    .card .row { grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); }
+    .notes { white-space:pre-wrap; margin:6px 0; }
+    .photos { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+    .photo { position:relative; }
+    .thumb { display:block; min-height:0; padding:0; border:0; background:none; border-radius:8px; }
+    .thumb img { display:block; width:88px; height:88px; object-fit:cover; border-radius:8px; }
+    .remove { position:absolute; top:-6px; right:-6px; width:32px; min-height:32px; padding:0; border-radius:50%; background:#0b1220; color:var(--text); border-color:var(--muted); line-height:1; }
+    .status { font-size:14px; color:var(--muted); margin-top:10px; overflow-wrap:anywhere; }
+    .status.warn { color:var(--warn); } .status.bad { color:var(--bad); } .status.good { color:var(--good); }
+    .badge { display:inline-block; font-size:12px; font-weight:600; color:var(--warn); border:1px solid currentColor; border-radius:99px; padding:1px 8px; margin-left:6px; }
+    .banner { border:1px solid var(--accent); border-radius:12px; padding:10px 12px; margin-top:12px; background:#0c2233; overflow-wrap:anywhere; }
+    .banner.none { border-color:var(--border); background:var(--inset); }
+    section.block { border-top:1px solid var(--border); margin-top:20px; padding-top:16px; }
+    video { display:block; width:100%; max-height:60vh; object-fit:cover; border-radius:12px; background:#000; margin-top:10px; }
+    #cloudBar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:-6px 0 12px; font-size:14px; color:var(--muted); }
+    #cloudBar.warn { color:var(--warn); }
+    #cloudBar button { min-height:44px; padding:8px 14px; font-size:14px; }
+    #b1Canvas { display:block; max-width:100%; max-height:260px; margin:14px auto; background:#fff; border-radius:6px; }
+    #setupQr { margin-top:12px; text-align:center; }
+    #setupQr svg { width:min(300px,100%); height:auto; background:#fff; border-radius:8px; }
+    #qrPreview { margin-top:16px; text-align:center; }
+    #qrPreview svg { width:220px; height:220px; background:#fff; border-radius:8px; }
+    #qrPreview .label { font-size:22px; font-weight:700; margin-bottom:8px; }
+    dialog { width:min(440px,calc(100vw - 32px)); max-height:85dvh; overflow:auto; border:1px solid var(--border); border-radius:14px; padding:18px; background:var(--card); color:var(--text); overscroll-behavior:contain; }
+    dialog::backdrop { background:rgb(2 6 16 / .7); overflow:hidden; overscroll-behavior:contain; }
+    dialog h1 { font-size:18px; margin:0 0 8px; }
+    #viewer { width:min(940px,calc(100vw - 24px)); padding:10px; }
+    #viewer img { display:block; width:100%; max-height:72dvh; object-fit:contain; margin-bottom:10px; }
+    #viewer button { width:100%; }
+    @media print {
+      body { background:#fff; color:#000; }
+      .wrap { padding:0; }
+      body.printing-label .wrap > :not(#tab-qr), body.printing-label #tab-qr > :not(#qrPreview) { display:none !important; }
+      .panel { border:0; background:none; padding:0; }
+      #qrPreview { margin:0; }
+    }
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <h1>QR Box Inventory</h1>
+  <div id="cloudBar"><span id="cloudText"></span><button class="secondary" id="cloudBtn" type="button" hidden></button></div>
+  <div class="tabs" role="tablist" aria-label="Sections">
+    <button type="button" role="tab" id="tabbtn-scan" data-tab="scan" aria-selected="true">Scan / Box</button>
+    <button type="button" role="tab" id="tabbtn-list" data-tab="list" aria-selected="false" tabindex="-1">Containers</button>
+    <button type="button" role="tab" id="tabbtn-qr" data-tab="qr" aria-selected="false" tabindex="-1">NIIMBOT IDs</button>
+    <button type="button" role="tab" id="tabbtn-sync" data-tab="sync" aria-selected="false" tabindex="-1">Sync / Family</button>
+  </div>
+
+  <div class="panel" id="tab-scan" role="tabpanel" aria-labelledby="tabbtn-scan">
+    <label for="boxId">Box / Sticker ID</label>
+    <input id="boxId" value="Storage 1" list="knownIds" autocomplete="off" autocapitalize="words" enterkeyhint="done" />
+    <div class="row">
+      <button class="secondary" id="photoQrBtn" type="button">Photo of QR</button>
+      <button class="secondary" id="liveCamBtn" type="button">Live Camera</button>
+    </div>
+    <input id="qrFileInput" type="file" accept="image/*" aria-label="Photo of QR" hidden />
+    <video id="video" playsinline muted hidden aria-label="Live camera preview"></video>
+    <div class="status" id="scanStatus" role="status">Starting…</div>
+
+    <label for="itemsTag">Items / Tags (comma-separated, optional)</label>
+    <input id="itemsTag" placeholder="e.g., blankets, extension cord, winter hats" autocomplete="off" />
+
+    <label for="notes">Description / Contents (use keyboard dictation)</label>
+    <textarea id="notes" placeholder="What's inside?"></textarea>
+
+    <label for="photoInput">Photos of Contents (added to this box, compressed automatically)</label>
+    <input id="photoInput" type="file" accept="image/*" multiple />
+    <div class="photos" id="photoPreview"></div>
+    <div class="status" id="payloadStatus"></div>
+
+    <div class="row" style="grid-template-columns:1fr">
+      <button id="saveBtn" type="button">Save Box</button>
+    </div>
+    <div class="status" id="saveStatus" role="status"></div>
+  </div>
+
+  <div class="panel" id="tab-list" role="tabpanel" aria-labelledby="tabbtn-list" hidden>
+    <label for="searchInput">Search IDs, items, and notes</label>
+    <div class="row" style="grid-template-columns:1fr auto;margin-top:0">
+      <input id="searchInput" type="search" placeholder="e.g., blankets, cables, Storage 1" autocomplete="off" enterkeyhint="search" />
+      <button id="searchBtn" type="button">Search</button>
+    </div>
+    <div class="banner none" id="searchSummary" role="status"></div>
+    <div id="list"></div>
+  </div>
+
+  <div class="panel" id="tab-qr" role="tabpanel" aria-labelledby="tabbtn-qr" hidden>
+    <h2>Label preview</h2>
+    <p class="status">In the NIIMBOT app, make a QR code whose text is a plain ID such as <strong>Storage 1</strong>. If NIIMBOT gives you a short link instead, scan it here once and name it; the name is remembered below.</p>
+    <label for="qrNum">Label number</label>
+    <input id="qrNum" type="number" value="1" min="1" step="1" inputmode="numeric" />
+    <div class="row">
+      <button id="genQrBtn" type="button">Preview ID</button>
+      <button class="secondary" id="printBtn" type="button">Print</button>
+    </div>
+    <div id="qrPreview"></div>
+
+    <section class="block" aria-labelledby="b1Title">
+      <h2 id="b1Title">Print to NIIMBOT B1</h2>
+      <p class="status" id="b1Unsupported" hidden>Direct printing works in Chrome on a Mac or PC. iPhones don't let web apps use Bluetooth, so on this device print from the NIIMBOT app.</p>
+      <div id="b1Controls" hidden>
+        <p class="status">Starts at the label number above. Enter the size printed on your label roll's packaging.</p>
+        <div class="row" style="grid-template-columns:repeat(3,1fr)">
+          <div><label for="b1W">Width (mm)</label><input id="b1W" type="number" value="50" min="20" max="50" step="1" inputmode="numeric" /></div>
+          <div><label for="b1H">Height (mm)</label><input id="b1H" type="number" value="30" min="15" max="100" step="1" inputmode="numeric" /></div>
+          <div><label for="b1Count">How many</label><input id="b1Count" type="number" value="1" min="1" max="50" step="1" inputmode="numeric" /></div>
+        </div>
+        <canvas id="b1Canvas" role="img"></canvas>
+        <button id="b1Btn" type="button" style="width:100%">Print to B1</button>
+        <div class="status" id="b1Status" role="status"></div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="aliasTitle">
+      <h2 id="aliasTitle">Alias Manager</h2>
+      <p class="status">Which NIIMBOT link means which box. Shared with every connected phone automatically.</p>
+      <div id="aliasList"></div>
+      <div class="row">
+        <button id="aliasAddBtn" type="button">Add alias</button>
+        <button class="secondary" id="aliasExportBtn" type="button">Export</button>
+        <button class="secondary" id="aliasImportBtn" type="button">Import</button>
+        <button class="danger" id="clearAliasBtn" type="button">Reset QR Aliases</button>
+      </div>
+      <input id="aliasFileInput" type="file" accept=".json,application/json" aria-label="Alias file to import" hidden />
+      <div class="status" id="aliasStatus" role="status"></div>
+    </section>
+  </div>
+
+  <div class="panel" id="tab-sync" role="tabpanel" aria-labelledby="tabbtn-sync" hidden>
+    <button class="secondary" id="pasteSetupBtn" type="button" style="width:100%">Paste setup link from another device</button>
+    <label for="sbUrl">Supabase Project URL</label>
+    <input id="sbUrl" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+    <label for="sbKey">Supabase publishable (or anon) key</label>
+    <input id="sbKey" placeholder="sb_publishable_… or eyJ…" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+    <label for="familyCode">Family Code</label>
+    <input id="familyCode" value="vega-family-boxes" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+    <div class="row">
+      <button id="syncSaveBtn" type="button">Save &amp; Sync</button>
+      <button class="secondary" id="syncPullBtn" type="button">Pull Cloud</button>
+    </div>
+    <div class="status" id="syncStatus" role="status">Local-only until configured.</div>
+    <div id="conflicts"></div>
+    <section class="block" id="shareBlock" aria-labelledby="shareTitle" hidden>
+      <h2 id="shareTitle">Connect another phone</h2>
+      <p class="status">Show the code here, then scan it on the other phone. Do that twice per iPhone: once with the Camera app (connects Safari, which the widget opens) and once with Live Camera inside the Home Screen icon. iPhones keep the two separate.</p>
+      <p class="status warn">Anyone with this code or link can see and change your boxes. Share it only with family.</p>
+      <div class="row">
+        <button class="secondary" id="setupQrBtn" type="button">Show setup code</button>
+        <button class="secondary" id="setupLinkBtn" type="button">Send setup link</button>
+      </div>
+      <div id="setupQr"></div>
+      <div class="status" id="shareStatus" role="status"></div>
+    </section>
+    <div class="status" id="storageStatus"></div>
+  </div>
+</main>
+
+<datalist id="knownIds"></datalist>
+
+<dialog id="askDialog" aria-labelledby="askTitle" aria-describedby="askBody">
+  <form method="dialog">
+    <h1 id="askTitle"></h1>
+    <p id="askBody"></p>
+    <div class="row">
+      <button class="secondary" id="askNo" value="" autofocus></button>
+      <button id="askYes" value="yes"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="aliasDialog" aria-labelledby="aliasDialogTitle">
+  <form id="aliasForm">
+    <h1 id="aliasDialogTitle"></h1>
+    <label for="aliasRaw">QR text or link</label>
+    <input id="aliasRaw" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://jqr8.cn/…" />
+    <label for="aliasClean">Box ID</label>
+    <input id="aliasClean" list="knownIds" autocomplete="off" autocapitalize="words" placeholder="Storage 1" />
+    <div class="status bad" id="aliasError" role="alert"></div>
+    <div class="row">
+      <button class="secondary" id="aliasCancel" type="button">Cancel</button>
+      <button type="submit">Save alias</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="viewer" aria-label="Photo" closedby="any">
+  <img id="viewerImg" alt="Box contents, enlarged" />
+  <form method="dialog"><button class="secondary" autofocus>Close</button></form>
+</dialog>
+
+<script>
+'use strict';
+/* ---------- Constants and helpers ---------- */
+const DB_NAME = 'qr_box_db_v1', STORE = 'boxes', CFG_KEY = 'qr_box_cfg_v1', ALIAS_KEY = 'qr_box_aliases_v1', ALIAS_META_KEY = 'qr_box_alias_sync_v1';
+const ALIAS_ROW = 'alias:';     // sticker names share the cloud table, under IDs that start with this
+const CHECK_EVERY = 12000;     // while the app is on screen, counted from the last sync
+const DEFAULT_FAMILY = 'vega-family-boxes';
+const PHOTO_MAX_PX = 900, PHOTO_QUALITY = 0.68;
+const MB = 1024 * 1024;
+const BOX_WARN = 2 * MB;       // text turns amber
+const BOX_CONFIRM = 4 * MB;    // Save asks first
+const CLOUD_WARN = 400 * MB;   // Supabase's free plan includes 500 MB of database
+const DEVICE_WARN = 0.8;       // share of the browser's storage allowance
+
+const $ = (id) => document.getElementById(id);
+const byId = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const ms = (t) => (t ? Date.parse(t) : NaN);
+const when = (t) => (Number.isNaN(ms(t)) ? 'unknown time' : new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const size = (b) => (b < 1024 ? `${b} B` : b < MB ? `${Math.round(b / 1024)} KB` : b < 1024 * MB ? `${(b / MB).toFixed(1)} MB` : `${Math.round(b / MB / 1024)} GB`);
+
+function el(tag, props = {}, ...children) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'data') Object.assign(n.dataset, v); else n[k] = v;
+  }
+  n.append(...children.filter((c) => c != null && c !== false && c !== ''));
+  return n;
+}
+function say(id, text, tone = '') {
+  $(id).textContent = text;
+  $(id).className = 'status' + (tone ? ' ' + tone : '');
+}
+
+/* ---------- Dialogs ---------- */
+let askQueue = Promise.resolve();
+function ask({ title, body, yes, no = 'Cancel', danger = false }) {
+  const run = () => new Promise((resolve) => {
+    const d = $('askDialog');
+    $('askTitle').textContent = title;
+    $('askBody').textContent = body;
+    $('askYes').textContent = yes;
+    $('askYes').className = danger ? 'danger' : '';
+    $('askNo').textContent = no;
+    d.returnValue = '';
+    d.addEventListener('close', () => resolve(d.returnValue === 'yes'), { once: true });
+    d.showModal();
+  });
+  return (askQueue = askQueue.then(run));
+}
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  $('viewer').addEventListener('click', (e) => { if (e.target === $('viewer')) $('viewer').close(); });
+}
+function viewPhoto(src) { $('viewerImg').src = src; $('viewer').showModal(); }
+
+/* ---------- Local database ---------- */
+let db, boxCache = null;
+let dataRev = 0; // goes up whenever stored boxes or aliases change
+function openDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function dbRun(mode, fn) {
+  return new Promise((res, rej) => {
+    const t = db.transaction(STORE, mode);
+    const q = fn(t.objectStore(STORE));
+    t.oncomplete = () => res(q.result);
+    t.onerror = t.onabort = () => rej(t.error || q.error || new Error('Local storage failed'));
+  });
+}
+const getBox = async (id) => (await dbRun('readonly', (s) => s.get(id))) || null;
+async function putBox(rec) {
+  try { await dbRun('readwrite', (s) => s.put(rec)); }
+  catch (e) {
+    if (e && e.name === 'QuotaExceededError') throw new Error('this device is out of browser storage. Remove some photos and try again.');
+    throw e;
+  } finally { boxCache = null; dataRev++; }
+}
+// Reads and rewrites a box in one step, so a save made at the same moment is never lost.
+// change(current) returns the new record, or null to leave it alone.
+async function updateBox(id, change) {
+  let next = null;
+  await dbRun('readwrite', (s) => {
+    const q = s.get(id);
+    q.onsuccess = () => { next = change(q.result || null); if (next) s.put(next); };
+    return q;
+  });
+  boxCache = null;
+  if (next) dataRev++;
+  return next;
+}
+async function getAllBoxes() {
+  if (boxCache) return boxCache;
+  const all = await dbRun('readonly', (s) => s.getAll());
+  return (boxCache = all.sort((a, b) => byId.compare(a.id, b.id)));
+}
+
+/* ---------- Box records ----------
+   updated_at = when this version was made. synced_at = the cloud version this device last matched.
+   A box needs uploading whenever the two differ. */
+const cloudPayload = (r) => ({ id: r.id, items: r.items || '', notes: r.notes || '', photos: r.photos || [], updated_at: r.updated_at });
+const payloadBytes = (r) => new Blob([JSON.stringify(cloudPayload(r))]).size;
+const needsUpload = (r) => !r.synced_at || ms(r.updated_at) !== ms(r.synced_at);
+const safePhotos = (list) => (Array.isArray(list) ? list.filter((p) => typeof p === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/i.test(p)) : []);
+
+/* ---------- Aliases ---------- */
+function getAliases() {
+  try {
+    const m = JSON.parse(localStorage.getItem(ALIAS_KEY) || '{}');
+    return new Map(Object.entries(m && typeof m === 'object' ? m : {}).filter(([, v]) => typeof v === 'string'));
+  } catch (_) { return new Map(); }
+}
+// For each QR: u = when it last changed here, s = the cloud version last matched. In here but not in the
+// alias list means it was deleted, and the deletion still has to reach the other phones.
+function getAliasMeta() { try { return new Map(Object.entries(JSON.parse(localStorage.getItem(ALIAS_META_KEY) || '{}') || {})); } catch (_) { return new Map(); } }
+function storeAliases(map, meta) {
+  localStorage.setItem(ALIAS_KEY, JSON.stringify(Object.fromEntries(map)));
+  localStorage.setItem(ALIAS_META_KEY, JSON.stringify(Object.fromEntries(meta)));
+  dataRev++;
+  renderAliases();
+}
+function saveAliases(map) {
+  const old = getAliases(), meta = getAliasMeta();
+  for (const raw of new Set([...old.keys(), ...map.keys()])) {
+    if (old.get(raw) === map.get(raw)) continue;
+    const m = meta.get(raw) || {};
+    meta.set(raw, { ...m, u: new Date(Math.max(Date.now(), ms(m.u) + 1 || 0, ms(m.s) + 1 || 0)).toISOString() });
+  }
+  storeAliases(map, meta);
+  if (connected()) fullSync({ quiet: true });
+}
+const isLink = (t) => /^https?:\/\//i.test(t);
+const linkKey = (t) => { try { return new URL(t).href.replace(/\/$/, ''); } catch (_) { return t; } };
+function resolveId(raw) {
+  const t = (raw || '').trim(), map = getAliases();
+  if (map.has(t)) return map.get(t);
+  if (isLink(t)) for (const [k, v] of map) if (isLink(k) && linkKey(k) === linkKey(t)) return v;
+  return t;
+}
+// "storage  1" and "Storage 1" are the same box.
+async function canonicalId(raw) {
+  const id = resolveId(raw).replace(/\s+/g, ' ').trim();
+  const all = await getAllBoxes();
+  const hit = all.find((b) => b.id === id) || all.find((b) => b.id.toLowerCase() === id.toLowerCase());
+  return hit ? hit.id : id;
+}
+async function nextFreeId() {
+  const used = new Set([...(await getAllBoxes()).map((b) => b.id), ...getAliases().values()].map((s) => s.toLowerCase()));
+  let n = 1;
+  while (used.has(`storage ${n}`)) n++;
+  return `Storage ${n}`;
+}
+async function refreshKnownIds() {
+  const ids = new Set([...(await getAllBoxes()).map((b) => b.id), ...getAliases().values()]);
+  $('knownIds').replaceChildren(...[...ids].sort(byId.compare).map((v) => el('option', { value: v })));
+}
+
+const onAll = () => (connected() ? ' on every connected phone' : '');
+function renderAliases() {
+  const rows = [...getAliases()].sort((a, b) => byId.compare(a[1], b[1]));
+  $('aliasList').replaceChildren(...(rows.length ? rows.map(([raw, clean]) =>
+    el('div', { className: 'card' },
+      el('strong', { textContent: clean }),
+      el('div', { className: 'status', textContent: raw }),
+      el('div', { className: 'row' },
+        el('button', { type: 'button', className: 'secondary', textContent: 'Edit', ariaLabel: `Edit alias for ${clean}`, data: { aliasAction: 'edit', raw } }),
+        el('button', { type: 'button', className: 'danger', textContent: 'Delete', ariaLabel: `Delete alias for ${clean}`, data: { aliasAction: 'delete', raw } }))))
+    : [el('p', { className: 'status', textContent: 'No aliases yet.' })]));
+  $('aliasExportBtn').disabled = $('clearAliasBtn').disabled = !rows.length;
+}
+
+// Resolves to { raw, clean } once saved, or null if cancelled.
+function editAlias({ title, raw = '', clean = '', lockRaw = false }) {
+  return new Promise((resolve) => {
+    const d = $('aliasDialog');
+    let result = null;
+    $('aliasDialogTitle').textContent = title;
+    $('aliasRaw').value = raw; $('aliasRaw').readOnly = lockRaw;
+    $('aliasClean').value = clean;
+    $('aliasError').textContent = '';
+    $('aliasCancel').onclick = () => d.close();
+    $('aliasForm').onsubmit = (e) => {
+      e.preventDefault();
+      const r = $('aliasRaw').value.trim(), c = $('aliasClean').value.replace(/\s+/g, ' ').trim();
+      const map = getAliases();
+      const fail = (m, field) => { $('aliasError').textContent = m; $(field).focus(); };
+      if (!r) return fail('Enter the QR text or link.', 'aliasRaw');
+      if (!c) return fail('Enter a box ID, such as Storage 1.', 'aliasClean');
+      if (isLink(c)) return fail('The box ID should be a short name, not a link.', 'aliasClean');
+      if (r !== raw && map.has(r)) return fail(`That QR is already mapped to "${map.get(r)}".`, 'aliasRaw');
+      if (raw && r !== raw) map.delete(raw);
+      map.set(r, c);
+      try { saveAliases(map); } catch (err) { return fail('Could not save: ' + err.message, 'aliasClean'); }
+      result = { raw: r, clean: c };
+      d.close();
+    };
+    d.addEventListener('close', () => { refreshKnownIds(); resolve(result); }, { once: true });
+    d.showModal();
+    const first = raw ? $('aliasClean') : $('aliasRaw');
+    first.focus(); first.select();
+  });
+}
+
+$('aliasList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-alias-action]');
+  if (!b) return;
+  const raw = b.dataset.raw, clean = getAliases().get(raw);
+  if (b.dataset.aliasAction === 'edit') {
+    const r = await editAlias({ title: 'Edit alias', raw, clean });
+    if (r) say('aliasStatus', `Saved: this QR now opens "${r.clean}".`, 'good');
+  } else if (await ask({ title: 'Delete this alias?', body: `${raw} will no longer open "${clean}"${onAll()}. The box itself is not deleted.`, yes: 'Delete', danger: true })) {
+    const map = getAliases(); map.delete(raw); saveAliases(map); refreshKnownIds();
+    say('aliasStatus', `Deleted the alias for "${clean}".`);
+  }
+});
+$('aliasAddBtn').onclick = async () => {
+  const r = await editAlias({ title: 'Add alias', clean: await nextFreeId() });
+  if (r) say('aliasStatus', `Added: this QR now opens "${r.clean}".`, 'good');
+};
+$('aliasExportBtn').onclick = async () => {
+  const map = getAliases();
+  const file = new File([JSON.stringify(Object.fromEntries(map), null, 2)], 'qr-box-aliases.json', { type: 'application/json' });
+  const done = `Exported ${plural(map.size, 'alias', 'aliases')}`;
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); say('aliasStatus', done + '.', 'good'); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file), a = el('a', { href: url, download: file.name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  say('aliasStatus', `${done} to ${file.name}.`, 'good');
+};
+$('aliasImportBtn').onclick = () => $('aliasFileInput').click();
+$('aliasFileInput').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('it is not an alias export');
+    const incoming = Object.entries(data).filter(([k, v]) => k.trim() && typeof v === 'string' && v.trim()).map(([k, v]) => [k.trim(), v.trim()]);
+    if (!incoming.length) throw new Error('it has no aliases in it');
+    const map = getAliases();
+    const changed = incoming.filter(([k, v]) => map.has(k) && map.get(k) !== v).length;
+    if (changed && !(await ask({ title: 'Replace existing aliases?', body: `${plural(changed, 'QR code')} in this file already open a different box here. Importing uses the file's version.`, yes: 'Import' }))) return;
+    incoming.forEach(([k, v]) => map.set(k, v));
+    saveAliases(map); refreshKnownIds();
+    say('aliasStatus', `Imported ${plural(incoming.length, 'alias', 'aliases')}.`, 'good');
+  } catch (err) { say('aliasStatus', `Could not import that file: ${err.message}.`, 'bad'); }
+  finally { e.target.value = ''; }
+};
+$('clearAliasBtn').onclick = async () => {
+  const n = getAliases().size;
+  if (!(await ask({ title: 'Reset QR aliases?', body: `This removes ${plural(n, 'alias', 'aliases')}${onAll() || ' from this device'}. You would need to name those stickers again. Boxes are not deleted.`, yes: 'Reset all', danger: true }))) return;
+  saveAliases(new Map()); refreshKnownIds();
+  say('aliasStatus', 'Cleared all saved QR aliases.');
+};
+
+/* ---------- Tabs ---------- */
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function showTab(name) {
+  if (!tabs.some((t) => t.dataset.tab === name)) name = 'scan';
+  for (const t of tabs) {
+    const on = t.dataset.tab === name;
+    t.setAttribute('aria-selected', on);
+    t.tabIndex = on ? 0 : -1;
+    $('tab-' + t.dataset.tab).hidden = !on;
+  }
+  if (name !== 'scan' && cam) { stopCamera(); say('scanStatus', 'Camera stopped.'); }
+  if (name === 'list') renderList();
+  if (name === 'qr') { renderAliases(); genLabel(); if (canB1) loadB1().catch(() => {}); }
+  if (name === 'sync') renderStorage(); else hideSetup();
+}
+tabs.forEach((t, i) => {
+  t.onclick = () => showTab(t.dataset.tab);
+  t.onkeydown = (e) => {
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    next.focus(); showTab(next.dataset.tab);
+  };
+});
+
+/* ---------- Box form ---------- */
+let form = { id: '', items: '', notes: '', photos: [], synced_at: null }; // the box as it was opened
+let photos = [];
+let photoJob = Promise.resolve();
+let idChange = null; // the ID edit being handled, if any
+
+const formDirty = () => $('itemsTag').value.trim() !== form.items || $('notes').value !== form.notes ||
+  photos.length !== form.photos.length || photos.some((p, i) => p !== form.photos[i]);
+
+function fillForm(id, rec) {
+  photos = rec ? safePhotos(rec.photos) : [];
+  $('boxId').value = id;
+  $('itemsTag').value = rec ? rec.items || '' : '';
+  $('notes').value = rec ? rec.notes || '' : '';
+  // Read back from the fields, because the browser normalises line breaks.
+  form = { id, items: $('itemsTag').value.trim(), notes: $('notes').value, photos: [...photos], synced_at: rec ? rec.synced_at || null : null };
+  say('saveStatus', '');
+  renderPhotos();
+}
+const loadedText = (id) => `Loaded "${id}" (${plural(photos.length, 'photo')}).`;
+async function loadBox(rawId, prefix = '') {
+  const id = await canonicalId(rawId);
+  if (!id) return false;
+  await photoJob;
+  if (formDirty()) {
+    if (id === form.id) { say('scanStatus', `${prefix}"${id}" is already open with unsaved changes.`); return true; }
+    if (!(await ask({ title: 'Discard unsaved changes?', body: `"${form.id}" has changes you haven't saved.`, yes: `Discard, open "${id}"`, no: 'Keep editing', danger: true }))) {
+      $('boxId').value = form.id;
+      say('scanStatus', `Still editing "${form.id}".`);
+      return false;
+    }
+  }
+  const rec = await getBox(id);
+  fillForm(id, rec);
+  say('scanStatus', prefix + (rec ? loadedText(id) : `New ID "${id}". Add items, notes or photos, then tap Save Box.`));
+  return true;
+}
+async function onIdEdited() {
+  const id = await canonicalId($('boxId').value);
+  if (!id) return true; // Save explains the empty ID
+  $('boxId').value = id;
+  if (id === form.id) return true;
+  await photoJob;
+  if (!formDirty()) return loadBox(id);
+  if (!(await getBox(id))) { say('scanStatus', `What's on screen will be saved as "${id}".`); return true; }
+  if (await ask({ title: `"${id}" already exists`, body: `Open it and discard the unsaved changes on screen, or go back to "${form.id}"?`, yes: `Open "${id}"`, no: 'Go back', danger: true })) {
+    fillForm(id, await getBox(id));
+    say('scanStatus', loadedText(id));
+  } else $('boxId').value = form.id;
+  return false; // either way, a Save tapped at the same moment must not run
+}
+$('boxId').addEventListener('change', () => {
+  const job = (idChange = onIdEdited());
+  job.finally(() => { if (idChange === job) idChange = null; });
+});
+$('boxId').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); });
+$('itemsTag').addEventListener('input', renderPayload);
+$('notes').addEventListener('input', renderPayload);
+
+/* ---------- Photos ---------- */
+function compressFile(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error(`${file.name || 'a photo'} could not be opened`)); };
+    img.onload = () => {
+      try {
+        const s = Math.min(1, PHOTO_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * s));
+        c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/jpeg', PHOTO_QUALITY));
+      } catch (e) { rej(e); } finally { URL.revokeObjectURL(url); }
+    };
+    img.src = url;
+  });
+}
+function photoButton(src, i) {
+  return el('button', { type: 'button', className: 'thumb', ariaLabel: `Enlarge photo ${i + 1}`, data: { view: '1' } }, el('img', { src, alt: '' }));
+}
+function renderPhotos() {
+  $('photoPreview').replaceChildren(...photos.map((src, i) => el('div', { className: 'photo' }, photoButton(src, i),
+    el('button', { type: 'button', className: 'remove', textContent: '✕', ariaLabel: `Remove photo ${i + 1}`, data: { remove: i } }))));
+  renderPayload();
+}
+function currentRecord(id) {
+  return { id, items: $('itemsTag').value.trim(), notes: $('notes').value, photos: [...photos], updated_at: new Date().toISOString() };
+}
+function renderPayload() {
+  const b = payloadBytes(currentRecord($('boxId').value));
+  const over = b > BOX_CONFIRM, near = b > BOX_WARN;
+  say('payloadStatus', `${plural(photos.length, 'photo')}, about ${size(b)} to store and sync for this box.` +
+    (over ? ` That is over the ${size(BOX_CONFIRM)} guideline; remove a photo or split the box.` : near ? ` Getting large; the guideline is ${size(BOX_CONFIRM)}.` : ''),
+    over ? 'bad' : near ? 'warn' : '');
+}
+$('photoPreview').addEventListener('click', (e) => {
+  const rm = e.target.closest('[data-remove]');
+  if (rm) { photos.splice(Number(rm.dataset.remove), 1); renderPhotos(); say('saveStatus', 'Photo removed. Tap Save Box to keep the change.'); return; }
+  const v = e.target.closest('[data-view]');
+  if (v) viewPhoto(v.querySelector('img').src);
+});
+$('photoInput').onchange = (e) => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  $('saveBtn').disabled = true;
+  photoJob = photoJob.then(async () => {
+    const failed = [];
+    let added = 0;
+    for (const f of files) {
+      say('saveStatus', `Compressing photo ${added + failed.length + 1} of ${files.length}…`);
+      try { photos.push(await compressFile(f)); added++; } catch (err) { failed.push(err.message); }
+    }
+    renderPhotos();
+    $('saveBtn').disabled = false;
+    say('saveStatus', (added ? `${plural(added, 'photo')} added. Tap Save Box to keep ${added === 1 ? 'it' : 'them'}.` : 'No photos added.') + (failed.length ? ` Skipped: ${failed.join('; ')}.` : ''), failed.length ? 'warn' : '');
+  });
+};
+
+/* ---------- Save ---------- */
+async function storageUse() {
+  try { const { usage = 0, quota = 0 } = await navigator.storage.estimate(); return { usage, quota }; }
+  catch (_) { return { usage: 0, quota: 0 }; }
+}
+async function sizeWarning(rec) {
+  const bytes = payloadBytes(rec);
+  if (bytes > BOX_CONFIRM) return `This box is about ${size(bytes)}. Boxes over ${size(BOX_CONFIRM)} sync slowly and can fail on a weak connection.`;
+  const { usage, quota } = await storageUse();
+  if (quota && (usage + bytes) / quota > DEVICE_WARN) return `This browser has used ${size(usage)} of the ${size(quota)} it allows. Saving more photos may fail soon.`;
+  const total = (await getAllBoxes()).filter((b) => b.id !== rec.id).reduce((n, b) => n + payloadBytes(b), bytes);
+  if (total > CLOUD_WARN) return `All boxes together are about ${size(total)}. Supabase's free plan includes 500 MB.`;
+  return '';
+}
+async function saveBox() {
+  await photoJob;
+  if (idChange && !(await idChange)) return;
+  const id = await canonicalId($('boxId').value);
+  if (!id) { say('saveStatus', 'Enter a box ID first.', 'bad'); $('boxId').focus(); return; }
+  if (id.startsWith(ALIAS_ROW)) { say('saveStatus', `A box ID can't start with "${ALIAS_ROW}".`, 'bad'); return; }
+  if (isLink(id)) { say('saveStatus', 'That ID is a link. Give it a short name first: NIIMBOT IDs, Alias Manager, Add alias.', 'bad'); return; }
+  const existing = await getBox(id);
+  if (existing && id !== form.id &&
+    !(await ask({ title: `Replace "${id}"?`, body: `"${id}" already has saved contents. Saving replaces them with what's on screen.`, yes: 'Replace', danger: true }))) return;
+  const rec = currentRecord(id);
+  // Same box: measure from the version that was opened, so an edit pulled meanwhile shows up as a conflict.
+  rec.synced_at = id === form.id ? form.synced_at : existing ? existing.synced_at || null : null;
+  if (existing && ms(rec.updated_at) <= ms(existing.updated_at)) rec.updated_at = new Date(ms(existing.updated_at) + 1).toISOString();
+  const warning = await sizeWarning(rec);
+  if (warning && !(await ask({ title: 'This is getting large', body: warning + ' You can go back and remove photos.', yes: 'Save anyway', no: 'Go back' }))) return;
+
+  if (id === form.id) rec.synced_at = form.synced_at; // an upload may have finished while the question was open
+  try { await putBox(rec); }
+  catch (e) { say('saveStatus', `Not saved: ${e.message}`, 'bad'); return; }
+  form = { id, items: rec.items, notes: rec.notes, photos: rec.photos, synced_at: rec.synced_at };
+  $('boxId').value = id;
+  say('scanStatus', `"${id}" is open.`);
+  refreshKnownIds();
+
+  if (!connected()) { say('saveStatus', `Saved "${id}" on this device. Not connected, so other phones won't see it. Connect under Sync / Family.`, 'warn'); return; }
+  say('saveStatus', `Saved "${id}" on this device. Uploading…`);
+  renderBar();
+  try {
+    await exclusive(async () => pushBox(getCfg(), await getBox(id)));
+    say('saveStatus', `Saved and synced "${id}".`, 'good');
+  } catch (e) {
+    if (e instanceof Conflict) {
+      addConflict(e.info);
+      say('saveStatus', `Saved "${id}" on this device, but it was also changed on another device. Choose which to keep under Sync / Family.`, 'warn');
+    } else say('saveStatus', `Saved "${id}" on this device. Not uploaded yet; it will retry by itself. (${e.message})`, 'warn');
+  }
+  renderBar();
+}
+$('saveBtn').onclick = async () => {
+  $('saveBtn').disabled = true;
+  try { await saveBox(); } catch (e) { say('saveStatus', `Something went wrong: ${e.message}`, 'bad'); }
+  finally { $('saveBtn').disabled = false; }
+};
+
+/* ---------- QR reading ---------- */
+const pageLoaded = new Promise((r) => (document.readyState === 'complete' ? r() : addEventListener('load', r, { once: true })));
+let detector = null;
+const detectorReady = (async () => {
+  try {
+    if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] });
+  } catch (_) { detector = null; }
+})();
+async function needDecoder() {
+  await Promise.all([pageLoaded, detectorReady]);
+  if (!detector && typeof jsQR !== 'function') throw new Error('The QR reader could not load. Check your internet connection and reopen the app, or type the box ID.');
+}
+async function detectNative(source) {
+  if (!detector) return '';
+  try { const f = await detector.detect(source); return (f[0] && f[0].rawValue) || ''; } catch (_) { return ''; }
+}
+function readPixels(imageData, threshold = null) {
+  if (typeof jsQR !== 'function') return '';
+  const px = imageData.data;
+  if (threshold !== null) for (let k = 0; k < px.length; k += 4) {
+    px[k] = px[k + 1] = px[k + 2] = (0.299 * px[k] + 0.587 * px[k + 1] + 0.114 * px[k + 2]) < threshold ? 0 : 255;
+  }
+  const hit = jsQR(px, imageData.width, imageData.height, { inversionAttempts: 'attemptBoth' });
+  return (hit && hit.data) || '';
+}
+
+async function handleDecodedQr(raw) {
+  const text = (raw || '').trim();
+  if (!text) return;
+  if (isSetup(text)) { await applySetup(text); return; }
+  const mapped = resolveId(text);
+  if (mapped !== text) { await loadBox(mapped, `Recognised QR for "${mapped}". `); return; }
+  if (isLink(text)) {
+    let own = null; // a QR that holds this app's own ?box= link
+    try { const u = new URL(text); if (u.origin === location.origin && u.pathname === location.pathname) own = u.searchParams.get('box'); } catch (_) { /* not a full link */ }
+    if (own && !isLink(own)) { await loadBox(own); return; }
+    const r = await editAlias({ title: 'Name this sticker', raw: text, clean: await nextFreeId(), lockRaw: true });
+    if (r) await loadBox(r.clean, `This QR now opens "${r.clean}". `);
+    else say('scanStatus', 'Sticker not named, so nothing was opened.');
+    return;
+  }
+  await loadBox(text);
+}
+
+$('photoQrBtn').onclick = () => { stopCamera(); $('qrFileInput').click(); };
+$('qrFileInput').onchange = async (e) => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  say('scanStatus', 'Reading QR from photo…');
+  const url = URL.createObjectURL(file);
+  try {
+    await needDecoder();
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('That image could not be opened.')); img.src = url; });
+    const text = (await detectNative(img)) || (await scanImage(img));
+    if (text) await handleDecodedQr(text);
+    else say('scanStatus', 'No QR code found. Fill more of the photo with the label, avoid glare, or type the box ID.', 'warn');
+  } catch (err) { say('scanStatus', err.message, 'bad'); }
+  finally { URL.revokeObjectURL(url); }
+};
+// Tries the whole photo and closer crops, at two sizes and several black/white cut-offs.
+async function scanImage(img) {
+  const crops = [[0, 0, 1, 1], [0.15, 0.2, 0.7, 0.6], [0.25, 0.25, 0.5, 0.5], [0, 0, 0.6, 0.6], [0.4, 0, 0.6, 0.6], [0, 0.4, 0.6, 0.6], [0.4, 0.4, 0.6, 0.6]];
+  const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+  const stopAt = performance.now() + 15000;
+  for (const threshold of [null, 120, 155, 185]) for (const target of [800, 1400]) for (const [x, y, w, h] of crops) {
+    if (performance.now() > stopAt) return '';
+    const sw = img.naturalWidth * w, sh = img.naturalHeight * h, s = Math.min(1, target / Math.max(sw, sh));
+    c.width = Math.max(1, Math.round(sw * s)); c.height = Math.max(1, Math.round(sh * s));
+    ctx.drawImage(img, img.naturalWidth * x, img.naturalHeight * y, sw, sh, 0, 0, c.width, c.height);
+    const text = readPixels(ctx.getImageData(0, 0, c.width, c.height), threshold);
+    if (text) return text;
+    await new Promise((r) => setTimeout(r)); // let the screen update
+  }
+  return '';
+}
+
+/* ---------- Live camera ---------- */
+let cam = null; // { stream } while starting or running
+function stopCamera() {
+  if (cam && cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
+  cam = null;
+  $('video').srcObject = null;
+  $('video').hidden = true;
+  $('liveCamBtn').textContent = 'Live Camera';
+}
+async function startCamera() {
+  const me = (cam = { stream: null });
+  $('liveCamBtn').textContent = 'Stop Camera';
+  say('scanStatus', 'Starting camera…');
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Live camera only works on the https:// version of the app. Use Photo of QR here.');
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 1280 } } });
+    if (cam !== me) { stream.getTracks().forEach((t) => t.stop()); return; }
+    me.stream = stream;
+    const video = $('video');
+    video.srcObject = stream; video.hidden = false;
+    await video.play();
+    await needDecoder();
+    if (cam !== me) return;
+    say('scanStatus', 'Point the camera at a box label.');
+    const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+    let close = false;
+    while (cam === me) {
+      if (video.readyState >= 2 && video.videoWidth) {
+        let text = await detectNative(video);
+        if (!text && cam === me) {
+          // Alternate between the whole view and the middle, so small labels are read too.
+          const f = close ? 0.5 : 1, sw = video.videoWidth * f, sh = video.videoHeight * f, s = Math.min(1, 720 / Math.max(sw, sh));
+          close = !close;
+          c.width = Math.round(sw * s); c.height = Math.round(sh * s);
+          ctx.drawImage(video, (video.videoWidth - sw) / 2, (video.videoHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+          text = readPixels(ctx.getImageData(0, 0, c.width, c.height));
+        }
+        if (text && cam === me) { stopCamera(); await handleDecodedQr(text); return; }
+      }
+      await new Promise((r) => setTimeout(r, 90));
+    }
+  } catch (err) {
+    if (cam !== me) return;
+    stopCamera();
+    const why = {
+      NotAllowedError: 'Camera access is off. Tap Live Camera to try again and choose Allow. If you are not asked, allow the camera for this site in Settings.',
+      NotFoundError: 'No camera was found on this device.',
+      NotReadableError: 'The camera is being used by another app.'
+    }[err.name];
+    say('scanStatus', why || err.message, 'bad');
+  }
+}
+$('liveCamBtn').onclick = () => { if (cam) { stopCamera(); say('scanStatus', 'Camera stopped.'); } else startCamera(); };
+
+/* ---------- Containers and search ---------- */
+async function renderList() {
+  const typed = $('searchInput').value.trim();
+  const terms = typed.toLowerCase().split(',').map((t) => t.trim()).filter(Boolean); // commas mean "or"
+  const all = await getAllBoxes();
+  if (typed !== $('searchInput').value.trim()) return; // a newer search is running
+  const hits = !terms.length ? all : all.filter((b) => {
+    const fields = [b.id, b.items || '', b.notes || ''].map((f) => f.toLowerCase());
+    return terms.some((t) => fields.some((f) => f.includes(t)));
+  });
+  const banner = $('searchSummary');
+  banner.textContent = !terms.length ? `${plural(all.length, 'container')} saved.`
+    : hits.length ? `Found "${typed}" in ${plural(hits.length, 'container')}: ${hits.map((b) => b.id).join(', ')}`
+    : `No container found for "${typed}".`;
+  banner.classList.toggle('none', !terms.length || !hits.length);
+  const cloud = Boolean(getCfg().sbUrl);
+  $('list').replaceChildren(...hits.map((b) => el('div', { className: 'card' },
+    el('strong', { textContent: b.id }),
+    cloud && needsUpload(b) && el('span', { className: 'badge', textContent: 'Not uploaded' }),
+    el('div', { className: 'status', textContent: `Updated ${when(b.updated_at)}` }),
+    b.items && el('div', { className: 'status', textContent: `Items: ${b.items}` }),
+    b.notes && el('p', { className: 'notes', textContent: b.notes }),
+    el('div', { className: 'photos' }, ...safePhotos(b.photos).map(photoButton)),
+    el('div', { className: 'row' }, el('button', { type: 'button', className: 'secondary', textContent: 'Edit', ariaLabel: `Edit ${b.id}`, data: { editBox: b.id } })))));
+}
+$('list').addEventListener('click', async (e) => {
+  const edit = e.target.closest('[data-edit-box]');
+  if (edit) { showTab('scan'); scrollTo(0, 0); await loadBox(edit.dataset.editBox); return; }
+  const v = e.target.closest('[data-view]');
+  if (v) viewPhoto(v.querySelector('img').src);
+});
+$('searchInput').addEventListener('input', renderList);
+$('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { renderList(); e.target.blur(); } });
+$('searchBtn').onclick = renderList;
+
+/* ---------- Labels ---------- */
+async function genLabel() {
+  const n = Math.max(1, Math.floor(Number($('qrNum').value)) || 1);
+  $('qrNum').value = n;
+  const id = `Storage ${n}`;
+  await pageLoaded;
+  if (typeof qrcode !== 'function') {
+    $('qrPreview').replaceChildren(el('div', { className: 'label', textContent: id }), el('p', { className: 'status bad', textContent: 'The QR drawing tool could not load. Check your connection and reopen the app.' }));
+    return false;
+  }
+  $('qrPreview').replaceChildren(el('div', { className: 'label', textContent: id }), qrSvg(id, `QR code for ${id}`));
+  previewB1();
+  return true;
+}
+function qrSvg(text, label, level = 'M') {
+  const qr = qrcode(0, level);
+  qr.addData(text); qr.make();
+  const count = qr.getModuleCount(), NS = 'http://www.w3.org/2000/svg';
+  let d = '';
+  for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) if (qr.isDark(r, c)) d += `M${c + 4} ${r + 4}h1v1h-1z`;
+  const svg = document.createElementNS(NS, 'svg'), bg = document.createElementNS(NS, 'rect'), path = document.createElementNS(NS, 'path');
+  const set = (node, attrs) => Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+  set(svg, { viewBox: `0 0 ${count + 8} ${count + 8}`, role: 'img', 'aria-label': label, 'shape-rendering': 'crispEdges' });
+  set(bg, { width: '100%', height: '100%', fill: '#fff' });
+  set(path, { d, fill: '#000' });
+  svg.append(bg, path);
+  return svg;
+}
+$('genQrBtn').onclick = genLabel;
+$('printBtn').onclick = async () => {
+  if (!(await genLabel())) return;
+  document.body.classList.add('printing-label');
+  window.print();
+};
+
+/* ---------- NIIMBOT B1 over Bluetooth (Chrome on a computer) ----------
+   NiimBlueLib speaks the printer's language. It is unofficial, pinned, verified by hash, and only loaded where Bluetooth exists. */
+const B1_KEY = 'qr_box_b1_label_v1', B1_HEAD = 384, B1_PX_PER_MM = 8, B1_SERVICE = 'e7810a71-73ae-499d-8c15-faa9aef0c3f2';
+const canB1 = Boolean(navigator.bluetooth && navigator.bluetooth.requestDevice);
+let b1Lib = null, b1 = null, b1Device = null, b1Busy = false;
+function loadB1() {
+  return (b1Lib = b1Lib || new Promise((res, rej) => {
+    document.head.append(el('script', {
+      src: 'https://cdn.jsdelivr.net/npm/@mmote/niimbluelib@0.50.1/dist/umd/niimbluelib.min.js',
+      integrity: 'sha384-9IrzwALB/Fxshw3jH+2CAE29+SAOk4Sz9spwI51avb2A7APeZt61o1dt/ZnXG1mk',
+      crossOrigin: 'anonymous', referrerPolicy: 'no-referrer', onload: res,
+      onerror: (e) => { e.target.remove(); b1Lib = null; rej(new Error('The printer tool could not load. Check your internet connection and try again.')); }
+    }));
+  }));
+}
+function b1Options() {
+  const read = (id) => { const i = $(id), n = Math.round(Number(i.value)) || Number(i.defaultValue); return (i.value = Math.min(Number(i.max), Math.max(Number(i.min), n))); };
+  return { w: Number(read('b1W')), h: Number(read('b1H')), count: Number(read('b1Count')), first: Math.max(1, Math.floor(Number($('qrNum').value)) || 1) };
+}
+// Draws one label at the printer's own dots: pure black and white, whole dots per QR square.
+function drawLabel(canvas, n, { w, h }) {
+  const W = Math.min(B1_HEAD, w * B1_PX_PER_MM), H = h * B1_PX_PER_MM, id = `Storage ${n}`;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  const qr = qrcode(0, 'M'); qr.addData(id); qr.make();
+  const count = qr.getModuleCount(), wide = W > H * 1.2, full = count + 8; // 4 blank squares on each side
+  const dot = Math.floor(wide ? Math.min(H, W * 0.62) / full : Math.min(W, H * 0.78) / full), side = dot * full;
+  const x0 = wide ? 0 : Math.floor((W - side) / 2), y0 = wide ? Math.floor((H - side) / 2) : 0;
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) if (qr.isDark(r, c)) ctx.fillRect(x0 + (c + 4) * dot, y0 + (r + 4) * dot, dot, dot);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  const fit = (text, width, height) => { let px = Math.floor(height); do ctx.font = `bold ${px}px Arial, sans-serif`; while (ctx.measureText(text).width > width && --px > 8); return px; };
+  if (wide) {
+    const room = W - side, cx = side + (room - 12) / 2; // the QR's blank edge already separates them
+    const big = fit(String(n), room - 16, H * 0.42), small = fit('Storage', room - 16, H * 0.2), gap = H * 0.06;
+    const top = (H - (small * 0.75 + gap + big * 0.75)) / 2;
+    ctx.fillText('Storage', cx, top + small * 0.75);
+    ctx.font = `bold ${big}px Arial, sans-serif`; ctx.fillText(n, cx, top + small * 0.75 + gap + big * 0.75);
+  } else {
+    const room = H - side, px = fit(id, W - 24, room * 0.7);
+    ctx.fillText(id, W / 2, side + (room - 8) / 2 + px * 0.36);
+  }
+  const img = ctx.getImageData(0, 0, W, H);
+  for (let k = 0; k < img.data.length; k += 4) img.data[k] = img.data[k + 1] = img.data[k + 2] = img.data[k] < 128 ? 0 : 255;
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+function previewB1() {
+  if (!canB1 || typeof qrcode !== 'function') return;
+  const o = b1Options();
+  drawLabel($('b1Canvas'), o.first, o);
+  $('b1Canvas').setAttribute('aria-label', `Label preview for Storage ${o.first}`);
+  if (!b1Busy) $('b1Btn').textContent = o.count === 1 ? `Print Storage ${o.first}` : `Print Storage ${o.first} to ${o.first + o.count - 1}`;
+}
+const B1_ERRORS = { 1: 'the lid is open', 2: 'it is out of labels', 3: 'its battery is low', 4: 'it has a battery problem', 5: 'the print was cancelled on the printer', 7: 'it is too hot. Let it cool down', 8: 'it is out of labels', 9: 'it is busy', 16: "it doesn't accept these labels" };
+function explainB1(e) {
+  if (e.name === 'NotFoundError') return "No printer was chosen. If the B1 wasn't listed, turn it on, close the NIIMBOT app on any phone connected to it, and check that Bluetooth is on and allowed for Chrome in System Settings.";
+  if (e.name === 'NetworkError' || /disconnect|closed/i.test(e.message)) return 'The B1 disconnected. Check that it is on and close by, close the NIIMBOT app on your phones, then try again.';
+  if (e.reasonId) return `The B1 stopped: ${B1_ERRORS[e.reasonId] || e.message}. Once that's sorted, print again.`;
+  if (/^Timeout/.test(e.message)) return 'The B1 stopped answering. Turn it off and on, then try again.';
+  return `Printing failed: ${e.message}`;
+}
+async function connectB1() {
+  await loadB1();
+  if (!b1) b1 = new niimbluelib.NiimbotBluetoothClient();
+  if (!b1.isConnected()) {
+    if (!b1Device) {
+      say('b1Status', 'Choose your B1 in the window Chrome opens…');
+      b1Device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'B1' }, { services: [B1_SERVICE] }], optionalServices: [B1_SERVICE] });
+    }
+    say('b1Status', 'Connecting to the B1…');
+    try { await b1.connect({ authorizedDevice: b1Device }); }
+    catch (e) { b1Device = null; throw e; } // offer the choice again next time
+  }
+  const model = b1.getModelMetadata();
+  if (model && model.model !== 'B1') { b1Device = null; await b1.disconnect(); throw new Error(`that printer is a ${model.model.replace('_', ' ')}, and this button is only set up for the B1.`); }
+}
+async function printB1() {
+  const o = b1Options();
+  await connectB1();
+  const pages = Array.from({ length: o.count }, (_, i) => niimbluelib.ImageEncoder.encodeCanvas(drawLabel(document.createElement('canvas'), o.first + i, o), niimbluelib.PageColorType.SingleColor, 'top'));
+  const job = b1.protocol.newPrintTask('B1', { totalPages: o.count, density: 3, labelType: niimbluelib.LabelType.WithGaps });
+  const name = o.count === 1 ? `Storage ${o.first}` : `Storage ${o.first} to ${o.first + o.count - 1}`;
+  say('b1Status', `Printing ${name}…`);
+  b1.stopHeartbeat(); // the printer handles one conversation at a time
+  let timer;
+  try {
+    await job.printInit();
+    for (const page of pages) { await job.printPage(page, 1); await job.waitForPageFinished(); }
+    await Promise.race([job.waitForFinished(), new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('Timeout')), 20000 + 5000 * o.count); })]);
+  } finally {
+    clearTimeout(timer);
+    b1.protocol.cancelStatusPoll();
+    if (b1.isConnected()) { await b1.protocol.printEnd().catch(() => {}); b1.startHeartbeat(); }
+  }
+  say('b1Status', `Printed ${name}.`, 'good');
+}
+$('b1Btn').onclick = async () => {
+  if (b1Busy) return;
+  b1Busy = $('b1Btn').disabled = true;
+  try { await printB1(); } catch (e) { say('b1Status', explainB1(e), 'bad'); }
+  finally { b1Busy = $('b1Btn').disabled = false; previewB1(); }
+};
+for (const id of ['b1W', 'b1H', 'b1Count']) $(id).addEventListener('change', () => {
+  previewB1();
+  const { w, h } = b1Options();
+  try { localStorage.setItem(B1_KEY, JSON.stringify({ w, h })); } catch (_) { /* only a convenience */ }
+});
+$('qrNum').addEventListener('change', genLabel);
+$('b1Controls').hidden = !canB1; $('b1Unsupported').hidden = canB1;
+try { const v = JSON.parse(localStorage.getItem(B1_KEY)); if (v) { $('b1W').value = v.w; $('b1H').value = v.h; } } catch (_) { /* use the usual size */ }
+
+addEventListener('afterprint', () => document.body.classList.remove('printing-label'));
+
+/* ---------- Cloud sync (Supabase REST) ---------- */
+class Conflict extends Error { constructor(info) { super('Changed on another device'); this.info = info; } }
+
+function getCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}') || {}; } catch (_) { return {}; } }
+const connected = (c = getCfg()) => Boolean(c.sbUrl && c.sbKey);
+function loadCfg() {
+  const c = getCfg();
+  $('sbUrl').value = c.sbUrl || ''; $('sbKey').value = c.sbKey || ''; $('familyCode').value = c.familyCode || DEFAULT_FAMILY;
+  if (connected(c)) say('syncStatus', `Set up for "${c.familyCode}".`);
+  $('shareBlock').hidden = !connected(c);
+}
+function isSecretKey(key) {
+  if (key.startsWith('sb_secret_')) return true;
+  try { return JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role === 'service_role'; } catch (_) { return false; }
+}
+function checkCfg(url, key, familyCode) {
+  const dash = url.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i);
+  if (dash) url = `https://${dash[1]}.supabase.co`;
+  if (!url || !key) throw new Error('enter both the project URL and the key. Until then, boxes stay on this device only.');
+  let u;
+  try { u = new URL(url); } catch (_) { throw new Error('the project URL should look like https://xxxx.supabase.co'); }
+  if (u.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) throw new Error('the project URL must start with https://');
+  if (isSecretKey(key)) throw new Error('that is a secret key with full access to your database. Use the publishable (or anon) key instead.');
+  return { sbUrl: u.origin, sbKey: key, familyCode };
+}
+function readCfg() {
+  const cfg = checkCfg($('sbUrl').value.trim(), $('sbKey').value.trim(), $('familyCode').value.trim() || DEFAULT_FAMILY);
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  loadCfg();
+  return cfg;
+}
+
+/* The setup link carries the three settings after the #, a part browsers never send to the website. */
+const isSetup = (t) => /#setup=/.test(t);
+function setupLink() {
+  if (location.protocol === 'file:') throw new Error('open the app from its web address first, so the link works on other phones');
+  const c = getCfg(), bytes = new TextEncoder().encode(JSON.stringify([c.sbUrl, c.sbKey, c.familyCode]));
+  return `${location.origin}${location.pathname}#setup=${btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+}
+function readSetup(text) {
+  let parts;
+  try {
+    const b64 = /#setup=([\w-]+)/.exec(text)[1].replace(/-/g, '+').replace(/_/g, '/');
+    parts = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
+    if (!Array.isArray(parts) || parts.length !== 3 || !parts.every((p) => typeof p === 'string')) throw 0;
+  } catch (_) { throw new Error('that setup link is incomplete. Copy the whole link, or scan the code again.'); }
+  return checkCfg(...parts);
+}
+async function applySetup(text) {
+  showTab('sync');
+  let cfg;
+  try { cfg = readSetup(text); } catch (e) { say('syncStatus', `Not connected: ${e.message}`, 'bad'); return; }
+  const now = getCfg();
+  if (['sbUrl', 'sbKey', 'familyCode'].some((k) => now[k] !== cfg[k]) &&
+    !(await ask({ title: 'Connect this device?', body: `Boxes and sticker names here will be shared with "${cfg.familyCode}" at ${new URL(cfg.sbUrl).host}. Continue only if this code came from your own family.`, yes: 'Connect' }))) {
+    say('syncStatus', 'Setup cancelled. Nothing was changed.');
+    return;
+  }
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  loadCfg();
+  await fullSync();
+}
+$('pasteSetupBtn').onclick = async () => {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (_) { /* not allowed: use the field instead */ }
+  if (isSetup(text)) applySetup(text);
+  else { say('syncStatus', 'No setup link was found to paste. Copy the link first, or paste it into the Project URL box.', 'warn'); $('sbUrl').focus(); }
+};
+$('sbUrl').addEventListener('input', (e) => { const t = e.target.value; if (isSetup(t)) { loadCfg(); applySetup(t); } });
+$('setupQrBtn').onclick = async () => {
+  if ($('setupQr').firstChild) { hideSetup(); return; }
+  try {
+    await pageLoaded;
+    $('setupQr').replaceChildren(qrSvg(setupLink(), 'Setup code for another phone', 'L'));
+    $('setupQrBtn').textContent = 'Hide setup code';
+  } catch (e) { say('shareStatus', `Can't make a code: ${e.message}.`, 'bad'); }
+};
+function hideSetup() { $('setupQr').replaceChildren(); $('setupQrBtn').textContent = 'Show setup code'; say('shareStatus', ''); }
+$('setupLinkBtn').onclick = async () => {
+  try {
+    const url = setupLink();
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) { await navigator.share({ url }); return; }
+    await navigator.clipboard.writeText(url);
+    say('shareStatus', 'Setup link copied. Send it only to family.', 'good');
+  } catch (e) { if (e.name !== 'AbortError') say('shareStatus', `Can't share the link: ${e.message}.`, 'bad'); }
+};
+function explainHttp(status, body) {
+  const code = body.code || '', detail = body.message || body.msg || body.error || '';
+  const tail = ` (HTTP ${status}${code ? ' ' + code : ''}${detail ? ': ' + detail : ''})`;
+  if (code === '42501') return 'Supabase refused access. Run the setup SQL again, and check that the family code matches the one in the SQL.' + tail;
+  if (status === 401 || status === 403) return 'Supabase did not accept the key. Copy the publishable (or anon) key again from Settings, API Keys.' + tail;
+  if (status === 404) return 'the "boxes" table was not found. Run the setup SQL in Supabase, and check the project URL.' + tail;
+  if (status === 413) return 'this box is too large to upload. Remove some photos.' + tail;
+  if (status === 429) return 'too many requests. Wait a minute and try again.' + tail;
+  if (status >= 500) return 'Supabase is having trouble, or the project is paused. Check the project in the Supabase dashboard.' + tail;
+  return 'Supabase returned an error.' + tail;
+}
+async function api(cfg, query, { method = 'GET', body, allow = [] } = {}) {
+  const headers = { apikey: cfg.sbKey };
+  if (cfg.sbKey.startsWith('eyJ')) headers.Authorization = `Bearer ${cfg.sbKey}`; // new-style keys are not bearer tokens
+  if (body) { headers['Content-Type'] = 'application/json'; headers.Prefer = 'return=representation'; }
+  let r;
+  try {
+    r = await fetch(`${cfg.sbUrl}/rest/v1/boxes?${new URLSearchParams(query)}`, { method, headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(60000), cache: 'no-store' });
+  } catch (e) {
+    if (e.name === 'TimeoutError') throw new Error('Supabase took too long to answer. Try again on a better connection.');
+    if (!navigator.onLine) throw new Error('you appear to be offline. Changes are kept on this device; sync again when connected.');
+    throw new Error(`could not reach ${new URL(cfg.sbUrl).host}. The project URL may be wrong, the project may be paused, or the browser blocked the request (CORS).`);
+  }
+  if (allow.includes(r.status)) return null;
+  if (!r.ok) throw new Error(explainHttp(r.status, await r.json().catch(() => ({}))));
+  return r.json();
+}
+const inFamily = (cfg) => ({ family_code: `eq.${cfg.familyCode}` });
+const oneBox = (cfg, id) => ({ ...inFamily(cfg), box_id: `eq.${id}` });
+
+async function cloudIndex(cfg) {
+  const rows = [];
+  for (;;) { // until an empty page, because the server may cap pages below our limit
+    const page = await api(cfg, { ...inFamily(cfg), select: 'box_id,updated_at,opens:payload->>opens', order: 'box_id', limit: 500, offset: rows.length });
+    if (!page.length) return rows;
+    rows.push(...page);
+  }
+}
+const markSynced = (id, version) => updateBox(id, (now) => {
+  if (form.id === id) form.synced_at = version;
+  return now && now.synced_at !== version ? { ...now, synced_at: version } : null;
+});
+// Uploads only if the cloud still holds the version this device last saw (synced); otherwise throws Conflict.
+async function pushRow(cfg, id, payload, updated_at, synced) {
+  const row = { family_code: cfg.familyCode, box_id: id, payload, updated_at };
+  const select = 'box_id,updated_at';
+  const look = async () => (await api(cfg, { ...oneBox(cfg, id), select }))[0];
+  let done = null;
+  if (synced) [done] = await api(cfg, { ...oneBox(cfg, id), updated_at: `eq.${synced}`, select }, { method: 'PATCH', body: row });
+  if (!done) {
+    let cloud = await look();
+    if (!cloud) {
+      const made = await api(cfg, { select }, { method: 'POST', body: row, allow: [409] });
+      if (made) done = made[0]; else cloud = await look();
+    }
+    if (!done && cloud && ms(cloud.updated_at) === ms(updated_at)) done = cloud; // an earlier upload did arrive
+    if (!done) throw new Conflict({ id, cloud: cloud ? cloud.updated_at : null });
+  }
+  return done.updated_at;
+}
+async function pushBox(cfg, rec) {
+  await markSynced(rec.id, await pushRow(cfg, rec.id, cloudPayload(rec), rec.updated_at, rec.synced_at));
+  if (conflicts.delete(rec.id)) renderConflicts();
+}
+// Sticker names are one short line each, so if two phones rename the same sticker the newest name wins.
+async function syncAliases(cfg, rows, push) {
+  const map = getAliases(), meta = getAliasMeta(), upload = [];
+  const left = new Set([...map.keys(), ...meta.keys()]);
+  let pulled = 0;
+  for (const { box_id, updated_at: cloud, opens } of rows) {
+    const raw = box_id.slice(ALIAS_ROW.length), m = meta.get(raw) || {};
+    left.delete(raw);
+    const same = ms(m.u) === ms(cloud), changedHere = m.u && ms(m.u) !== ms(m.s);
+    if (!same && changedHere && (ms(m.s) === ms(cloud) || ms(m.u) > ms(cloud))) { upload.push([raw, m.u, cloud]); continue; }
+    if (!same) { if (opens) map.set(raw, opens); else map.delete(raw); pulled++; }
+    if (!same || m.s !== cloud) meta.set(raw, { u: cloud, s: cloud });
+  }
+  for (const raw of left) {
+    if (!map.has(raw)) { meta.delete(raw); continue; } // deleted before it was ever uploaded
+    const m = meta.get(raw) || {};
+    if (!m.u) meta.set(raw, { u: (m.u = new Date().toISOString()) });
+    upload.push([raw, m.u, null]);
+  }
+  // No waiting happens above, so nothing typed meanwhile can be overwritten here.
+  if (JSON.stringify([...meta]) !== JSON.stringify([...getAliasMeta()])) storeAliases(map, meta);
+  if (!push) return { pulled, pushed: 0 };
+  let pushed = 0;
+  for (const [raw, u, seen] of upload) {
+    const payload = { alias: raw, opens: map.get(raw) || '', updated_at: u };
+    let version;
+    try { version = await pushRow(cfg, ALIAS_ROW + raw, payload, u, seen); }
+    catch (e) { if (e instanceof Conflict) continue; throw e; } // changed again just now: the next check settles it
+    const latest = getAliasMeta();
+    latest.set(raw, { ...latest.get(raw), s: version });
+    storeAliases(getAliases(), latest);
+    pushed++;
+  }
+  return { pulled, pushed };
+}
+// expected = the local version seen when the decision to download was made.
+async function pullBox(cfg, id, expected) {
+  const [row] = await api(cfg, { ...oneBox(cfg, id), select: 'payload,updated_at' });
+  if (!row || !row.payload) return false;
+  const p = row.payload, text = (v) => (typeof v === 'string' ? v : '');
+  const rec = { id, items: text(p.items), notes: text(p.notes), photos: safePhotos(p.photos), updated_at: row.updated_at, synced_at: row.updated_at };
+  if (!(await updateBox(id, (now) => ((now ? now.updated_at : null) === expected ? rec : null)))) return false; // edited here meanwhile
+  if (form.id === id) {
+    if (!formDirty() && $('boxId').value === id) { fillForm(id, rec); say('scanStatus', `"${id}" was updated from the cloud (${plural(photos.length, 'photo')}).`); }
+    else say('scanStatus', `"${id}" was just changed on another device. If you save, you'll be asked which version to keep.`, 'warn');
+  }
+  return true;
+}
+async function syncAll(cfg, { push }) {
+  const rows = await cloudIndex(cfg);
+  const names = await syncAliases(cfg, rows.filter((r) => r.box_id.startsWith(ALIAS_ROW)), push);
+  const index = rows.filter((r) => !r.box_id.startsWith(ALIAS_ROW));
+  const local = new Map((await getAllBoxes()).map((b) => [b.id, b]));
+  const out = { cloud: index.length, pulled: 0, pushed: 0, waiting: 0, names: names.pulled + names.pushed };
+  const download = [], upload = [], found = new Map();
+  for (const { box_id: id, updated_at: cloud } of index) {
+    const mine = local.get(id);
+    local.delete(id);
+    if (!mine) download.push([id, null]);
+    else if (ms(mine.updated_at) === ms(cloud)) { if (mine.synced_at !== cloud) await markSynced(id, cloud); }
+    else if (mine.synced_at && ms(mine.synced_at) === ms(cloud)) upload.push(mine);  // changed only here
+    else if (!needsUpload(mine)) download.push([id, mine.updated_at]);               // changed only in the cloud
+    else found.set(id, { id, cloud });                                               // changed in both places
+  }
+  upload.push(...local.values()); // not in the cloud yet
+  const worker = async () => { for (let job; (job = download.shift());) if (await pullBox(cfg, ...job)) out.pulled++; };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (push) {
+    for (const rec of upload) {
+      try { await pushBox(cfg, rec); out.pushed++; }
+      catch (e) { if (e instanceof Conflict) found.set(rec.id, e.info); else throw e; }
+    }
+  } else out.waiting = upload.length;
+  conflicts.clear();
+  found.forEach((v, k) => conflicts.set(k, v));
+  return out;
+}
+
+const conflicts = new Map();
+function addConflict(info) { conflicts.set(info.id, info); renderConflicts(); }
+async function renderConflicts() {
+  const list = [...conflicts.values()].sort((a, b) => byId.compare(a.id, b.id));
+  const cards = await Promise.all(list.map(async (c) => {
+    const mine = await getBox(c.id);
+    return el('div', { className: 'card' },
+      el('strong', { textContent: c.id }), el('span', { className: 'badge', textContent: 'Changed in two places' }),
+      el('div', { className: 'status', textContent: `This device: ${when(mine && mine.updated_at)}. Cloud: ${when(c.cloud)}.` }),
+      el('div', { className: 'row' },
+        el('button', { type: 'button', className: 'secondary', textContent: 'Keep this device', ariaLabel: `Keep this device's ${c.id}`, data: { resolve: 'mine', boxId: c.id } }),
+        el('button', { type: 'button', className: 'secondary', textContent: 'Use cloud', ariaLabel: `Use the cloud's ${c.id}`, data: { resolve: 'cloud', boxId: c.id } })));
+  }));
+  if (list.length > 1) cards.push(el('div', { className: 'row' }, el('button', { type: 'button', textContent: 'Use the newest of each', data: { resolve: 'newest' } })));
+  $('conflicts').replaceChildren(...cards);
+}
+async function resolveConflict(cfg, id, choice) {
+  const c = conflicts.get(id), mine = await getBox(id);
+  if (!c || !mine) return;
+  if (choice === 'newest') choice = ms(mine.updated_at) >= ms(c.cloud) ? 'mine' : 'cloud';
+  if (choice === 'mine') {
+    const rec = { ...mine, synced_at: c.cloud, updated_at: new Date(Math.max(Date.now(), ms(c.cloud) + 1 || 0)).toISOString() };
+    await putBox(rec);
+    await pushBox(cfg, rec);
+  } else {
+    if (!(await pullBox(cfg, id, mine.updated_at))) throw new Error(`"${id}" changed again. Tap Save & Sync and choose once more.`);
+    conflicts.delete(id);
+  }
+}
+$('conflicts').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-resolve]');
+  if (!b) return;
+  const { resolve, boxId } = b.dataset;
+  if (resolve === 'newest' && !(await ask({ title: 'Use the newest of each?', body: 'For every box listed, the older version is replaced for good.', yes: 'Use newest', danger: true }))) return;
+  withSync('Updating…', async (cfg) => {
+    for (const id of resolve === 'newest' ? [...conflicts.keys()] : [boxId]) {
+      try { await resolveConflict(cfg, id, resolve); } catch (err) { if (err instanceof Conflict) conflicts.set(id, err.info); else throw err; }
+    }
+    return conflicts.size ? `${plural(conflicts.size, 'box', 'boxes')} still to decide.` : 'All settled and synced.';
+  });
+});
+
+// One cloud job at a time; later ones wait their turn.
+let syncing = 0, lane = Promise.resolve(), lastTry = 0, lastGood = 0, lastError = '';
+function exclusive(job) {
+  syncing++;
+  const run = lane.then(job).then(
+    (v) => { lastGood = Date.now(); lastError = ''; return v; },
+    (e) => { if (!(e instanceof Conflict)) lastError = e.message; throw e; }
+  ).finally(() => { syncing--; });
+  lane = run.catch(() => {});
+  return run;
+}
+// quiet = the automatic check: it changes the screen only when there is something new.
+async function withSync(busy, job, { quiet = false } = {}) {
+  const picture = () => dataRev + '|' + [...conflicts.values()].map((c) => c.id + c.cloud).join();
+  const before = picture();
+  if (!quiet) $('syncSaveBtn').disabled = $('syncPullBtn').disabled = true;
+  const show = (text, tone) => { if (!quiet || $('syncStatus').textContent !== text) say('syncStatus', text, tone); };
+  try {
+    show(await exclusive(async () => {
+      lastTry = Date.now();
+      const cfg = quiet ? getCfg() : readCfg();
+      if (!quiet) say('syncStatus', busy);
+      return job(cfg);
+    }), conflicts.size ? 'warn' : 'good');
+  } catch (e) { show(`Sync problem: ${e.message}`, 'bad'); }
+  finally {
+    if (!quiet) $('syncSaveBtn').disabled = $('syncPullBtn').disabled = false;
+    if (!quiet || picture() !== before) {
+      renderConflicts(); renderStorage(); refreshKnownIds();
+      if (!$('tab-list').hidden) renderList();
+    }
+    renderBar();
+  }
+}
+const conflictNote = () => (conflicts.size ? ` ${plural(conflicts.size, 'box', 'boxes')} changed in two places; choose below. Nothing was overwritten.` : '');
+const nameNote = (r) => (r.names ? ` ${plural(r.names, 'sticker name')} updated.` : '');
+const fullSync = (opts = {}) => withSync('Syncing…', async (cfg) => {
+  const r = await syncAll(cfg, { push: true }), n = (await getAllBoxes()).length;
+  if (opts.quiet && !r.pushed && !r.pulled && !r.names) return `Up to date with "${cfg.familyCode}": ${plural(n, 'box', 'boxes')}.` + conflictNote();
+  return `Synced "${cfg.familyCode}": ${r.pushed} uploaded, ${r.pulled} downloaded, ${n} on this device.` + nameNote(r) + conflictNote();
+}, opts);
+$('syncSaveBtn').onclick = () => fullSync();
+$('syncPullBtn').onclick = () => withSync('Pulling…', async (cfg) => {
+  const r = await syncAll(cfg, { push: false });
+  return `Pulled ${plural(r.pulled, 'box', 'boxes')}; ${r.cloud} in the cloud.` +
+    (r.waiting ? ` Kept ${plural(r.waiting, 'newer local edit')}; tap Save & Sync to upload.` : '') + nameNote(r) + conflictNote();
+});
+function autoSync(gap = 3000) {
+  if (db && connected() && navigator.onLine && !document.hidden && !syncing && Date.now() - lastTry > gap) fullSync({ quiet: true });
+  else renderBar();
+}
+async function renderBar() {
+  const waiting = (await getAllBoxes()).filter(needsUpload).length;
+  const [text, button, warn] = !connected() ? ['Not connected. Boxes stay on this device only.', 'Connect', true]
+    : conflicts.size ? [`${plural(conflicts.size, 'box', 'boxes')} changed in two places.`, 'Choose', true]
+    : !navigator.onLine ? ['Offline. Changes are kept here and upload when you reconnect.', '', true]
+    : lastError ? ['Not syncing right now. Changes are kept here and will retry.', 'Details', true]
+    : waiting ? [`${plural(waiting, 'box', 'boxes')} waiting to upload.`, '', true]
+    : [lastGood ? `Synced ${new Date(lastGood).toLocaleTimeString([], { timeStyle: 'short' })}` : 'Checking for changes…', '', false];
+  if ($('cloudText').textContent !== text) $('cloudText').textContent = text;
+  $('cloudBtn').textContent = button; $('cloudBtn').hidden = !button;
+  $('cloudBar').className = warn ? 'warn' : '';
+}
+$('cloudBtn').onclick = () => showTab('sync');
+async function renderStorage() {
+  const all = await getAllBoxes(), total = all.reduce((n, b) => n + payloadBytes(b), 0);
+  const { usage, quota } = await storageUse();
+  const near = total > CLOUD_WARN || (quota && usage / quota > DEVICE_WARN);
+  say('storageStatus', `${plural(all.length, 'box', 'boxes')} on this device, about ${size(total)} in all. Supabase's free plan includes 500 MB.` +
+    (quota ? ` This browser is using ${size(usage)} of ${size(quota)} allowed.` : ''), near ? 'warn' : '');
+}
+
+/* ---------- Start ---------- */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (cam && cam.stream) { stopCamera(); say('scanStatus', 'Camera stopped. Tap Live Camera to scan again.'); } }
+  else autoSync();
+});
+addEventListener('online', () => autoSync(0));
+addEventListener('offline', () => { if (db) renderBar(); });
+setInterval(() => { if (!document.hidden) autoSync(CHECK_EVERY); }, 3000);
+// Settings or sticker names changed in another tab of this browser.
+addEventListener('storage', (e) => { if (!db) return; if (e.key === CFG_KEY) { loadCfg(); autoSync(0); } if (e.key === ALIAS_KEY) { renderAliases(); refreshKnownIds(); } });
+addEventListener('pagehide', stopCamera);
+addEventListener('beforeunload', (e) => { if (formDirty()) e.preventDefault(); });
+
+function takeSetupHash() {
+  if (!isSetup(location.hash)) return '';
+  const hash = location.hash;
+  history.replaceState(null, '', location.pathname + location.search); // keep the key out of the address bar and history
+  return hash;
+}
+addEventListener('hashchange', () => { const h = takeSetupHash(); if (h && db) applySetup(h); });
+async function openDeepLink() {
+  const q = new URLSearchParams(location.search);
+  const box = q.get('box'), cameraOn = q.get('autostart') === 'cam';
+  if (q.has('q')) $('searchInput').value = q.get('q');
+  showTab(cameraOn || (box && !q.has('tab')) ? 'scan' : q.get('tab') || (q.has('q') ? 'list' : 'scan'));
+  if (box) await handleDecodedQr(box); else await loadBox('Storage 1');
+  if (cameraOn) {
+    q.delete('autostart'); // so a refresh doesn't reopen the camera
+    const rest = q.toString();
+    history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    startCamera();
+  }
+}
+(async () => {
+  try {
+    db = await openDb();
+    db.onversionchange = () => db.close();
+  } catch (e) {
+    say('scanStatus', `This browser is blocking local storage, so boxes can't be saved. Turn off Private Browsing and reopen. (${e && e.message})`, 'bad');
+    $('saveBtn').disabled = true;
+    return;
+  }
+  loadCfg(); renderAliases(); refreshKnownIds();
+  const setup = takeSetupHash();
+  await openDeepLink();
+  if (setup) await applySetup(setup); else autoSync(0);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+})();
+</script>
+</body>
+</html>

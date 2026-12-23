@@ -1,0 +1,21 @@
+{
+  "id": "./qr-box-inventory.html",
+  "name": "QR Box Inventory",
+  "short_name": "QR Boxes",
+  "description": "Scan a box label, see what's inside.",
+  "start_url": "./qr-box-inventory.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Live Camera", "url": "./qr-box-inventory.html?tab=scan&autostart=cam" },
+    { "name": "Search Containers", "url": "./qr-box-inventory.html?tab=list" }
+  ]
+}
